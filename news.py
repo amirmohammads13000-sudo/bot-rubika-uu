@@ -1,0 +1,96 @@
+
+import os
+import re
+import json
+import html
+import requests
+import feedparser
+
+TOKEN = os.environ["BOT_TOKEN"]
+CHANNEL_ID = os.environ["CHANNEL_ID"]
+
+FEEDS = {
+    "BBC فارسی": "https://feeds.bbci.co.uk/persian/rss.xml",
+    "ایران اینترنشنال": "https://www.iranintl.com/feed",
+}
+
+STATE_FILE = "sent_news.json"
+
+def load_sent():
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as file:
+            return json.load(file)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+def save_sent(sent):
+    with open(STATE_FILE, "w", encoding="utf-8") as file:
+        json.dump(sent, file, ensure_ascii=False, indent=2)
+
+def clean_text(text):
+    text = re.sub(r"<[^>]+>", " ", text or "")
+    text = html.unescape(text)
+    return " ".join(text.split())
+
+def send_message(text):
+    url = f"https://botapi.rubika.ir/v3/{TOKEN}/sendMessage"
+    response = requests.post(
+        url,
+        json={"chat_id": CHANNEL_ID, "text": text},
+        timeout=30
+    )
+    response.raise_for_status()
+    result = response.json()
+
+    if result.get("status") != "OK":
+        raise RuntimeError(f"Rubika API error: {result}")
+
+sent = load_sent()
+
+for source, feed_url in FEEDS.items():
+    try:
+        feed = feedparser.parse(feed_url)
+
+        if not feed.entries:
+            print(f"No news found: {source}")
+            continue
+
+        new_entries = []
+
+        for entry in feed.entries:
+            news_id = entry.get("id") or entry.get("link") or entry.get("title")
+
+            if news_id and news_id not in sent:
+                new_entries.append((news_id, entry))
+
+        # در اولین اجرا فقط جدیدترین خبر هر منبع ارسال می‌شود.
+        if not sent:
+            new_entries = new_entries[:1]
+        else:
+            new_entries = new_entries[:5]
+
+        for news_id, entry in reversed(new_entries):
+            title = clean_text(entry.get("title", "خبر جدید"))
+            summary = clean_text(entry.get("summary", ""))
+            link = entry.get("link", "")
+
+            message = f"📰 {title}\n\n"
+
+            if summary:
+                message += summary[:700] + "\n\n"
+
+            message += f"🌐 منبع: {source}"
+
+            if link:
+                message += f"\n🔗 {link}"
+
+            send_message(message)
+            sent[news_id] = True
+            save_sent(sent)
+
+            print(f"Sent: {title}")
+
+    except Exception as error:
+        print(f"Error in {source}: {error}")
+
+save_sent(sent)
