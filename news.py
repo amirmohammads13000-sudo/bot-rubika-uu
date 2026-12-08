@@ -16,6 +16,7 @@ FEEDS = {
 
 STATE_FILE = "sent_news.json"
 
+
 def load_sent():
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as file:
@@ -23,29 +24,39 @@ def load_sent():
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
+
 def save_sent(sent):
     with open(STATE_FILE, "w", encoding="utf-8") as file:
         json.dump(sent, file, ensure_ascii=False, indent=2)
+
 
 def clean_text(text):
     text = re.sub(r"<[^>]+>", " ", text or "")
     text = html.unescape(text)
     return " ".join(text.split())
 
+
 def send_message(text):
     url = f"https://botapi.rubika.ir/v3/{TOKEN}/sendMessage"
+
     response = requests.post(
         url,
-        json={"chat_id": CHANNEL_ID, "text": text},
+        json={
+            "chat_id": CHANNEL_ID,
+            "text": text
+        },
         timeout=30
     )
+
     response.raise_for_status()
     result = response.json()
 
     if result.get("status") != "OK":
         raise RuntimeError(f"Rubika API error: {result}")
 
+
 sent = load_sent()
+first_run = not sent
 
 for source, feed_url in FEEDS.items():
     try:
@@ -58,13 +69,16 @@ for source, feed_url in FEEDS.items():
         new_entries = []
 
         for entry in feed.entries:
-            news_id = entry.get("id") or entry.get("link") or entry.get("title")
+            news_id = (
+                entry.get("id")
+                or entry.get("link")
+                or entry.get("title")
+            )
 
             if news_id and news_id not in sent:
                 new_entries.append((news_id, entry))
 
-        # در اولین اجرا فقط جدیدترین خبر هر منبع ارسال می‌شود.
-        if not sent:
+        if first_run:
             new_entries = new_entries[:1]
         else:
             new_entries = new_entries[:5]
@@ -85,6 +99,7 @@ for source, feed_url in FEEDS.items():
                 message += f"\n🔗 {link}"
 
             send_message(message)
+
             sent[news_id] = True
             save_sent(sent)
 
@@ -94,3 +109,4 @@ for source, feed_url in FEEDS.items():
         print(f"Error in {source}: {error}")
 
 save_sent(sent)
+
