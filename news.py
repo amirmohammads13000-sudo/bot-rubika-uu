@@ -11,7 +11,10 @@ CHANNEL_ID = os.environ["CHANNEL_ID"]
 
 FEEDS = {
     "BBC فارسی": "https://feeds.bbci.co.uk/persian/rss.xml",
-    "ایران اینترنشنال": "https://www.iranintl.com/feed",
+    "تسنیم": "https://www.tasnimnews.ir/fa/rss/feed/0/0/8/1/TopStories",
+    "ایسنا": "https://www.isna.ir/rss",
+    "خبرآنلاین": "https://www.khabaronline.ir/rss",
+    "صداوسیما": "https://www.irib-news.ir/fa/rss/allnews?",
 }
 
 STATE_FILE = "sent_news.json"
@@ -109,4 +112,3 @@ for source, feed_url in FEEDS.items():
         print(f"Error in {source}: {error}")
 
 save_sent(sent)
-
