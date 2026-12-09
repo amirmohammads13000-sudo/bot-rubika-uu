@@ -19,7 +19,6 @@ FEEDS = {
 
 STATE_FILE = "sent_news.json"
 
-
 def load_sent():
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as file:
@@ -27,27 +26,55 @@ def load_sent():
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
 
-
 def save_sent(sent):
     with open(STATE_FILE, "w", encoding="utf-8") as file:
         json.dump(sent, file, ensure_ascii=False, indent=2)
-
 
 def clean_text(text):
     text = re.sub(r"<[^>]+>", " ", text or "")
     text = html.unescape(text)
     return " ".join(text.split())
 
+def is_urgent(title):
+    urgent_words = [
+        "فوری",
+        "خبر فوری",
+        "لحظه‌ای",
+        "لحظه ای",
+    ]
+    normalized = title.replace("\u200c", " ")
+    return any(word in normalized for word in urgent_words)
 
-def send_message(text):
+def send_message(text, link=None):
     url = f"https://botapi.rubika.ir/v3/{TOKEN}/sendMessage"
+
+    payload = {
+        "chat_id": CHANNEL_ID,
+        "text": text
+    }
+
+    if link and link.startswith(("https://", "http://")):
+        payload["inline_keypad"] = {
+            "rows": [
+                {
+                    "buttons": [
+                        {
+                            "id": "news_link",
+                            "type": "Link",
+                            "button_text": "🔗 مشاهده خبر",
+                            "button_link": {
+                                "type": "url",
+                                "link_url": link
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
 
     response = requests.post(
         url,
-        json={
-            "chat_id": CHANNEL_ID,
-            "text": text
-        },
+        json=payload,
         timeout=30
     )
 
@@ -56,7 +83,6 @@ def send_message(text):
 
     if result.get("status") != "OK":
         raise RuntimeError(f"Rubika API error: {result}")
-
 
 sent = load_sent()
 first_run = not sent
@@ -91,17 +117,17 @@ for source, feed_url in FEEDS.items():
             summary = clean_text(entry.get("summary", ""))
             link = entry.get("link", "")
 
-            message = f"📰 {title}\n\n"
+            emoji = "🚨" if is_urgent(title) else "🔴"
+
+            message = f"{emoji} {title}\n\n"
 
             if summary:
                 message += summary[:700] + "\n\n"
 
-            message += f"🌐 منبع: {source}"
+            message += f"🌐 منبع: {source}\n\n"
+            message += "📰🔴 @SALIBNEWS"
 
-            if link:
-                message += f"\n🔗 {link}"
-
-            send_message(message)
+            send_message(message, link)
 
             sent[news_id] = True
             save_sent(sent)
